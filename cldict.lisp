@@ -185,7 +185,7 @@ type will be used when displaying the description portion of the output."
          (loop for definition in defs
                do (progn
                     ;; Show the title of the database that the definition came from.
-                    (with-drawing-options (t :text-style (make-text-style :fixed :bold nil))
+                    (with-drawing-options (t :text-style (make-text-style :fix :bold nil))
                       (with-output-as-presentation (t (dict:database definition) 'dict-database-info)
                         (format t "~&~%~A - ~A~%~%" (dict:database definition) (dict:name definition))))
                     ;; Turn the list of lines in the definition into one big string.
