@@ -185,13 +185,12 @@ type will be used when displaying the description portion of the output."
          (loop for definition in defs
                do (progn
                     ;; Show the title of the database that the definition came from.
-                    (with-drawing-options (t :text-style (make-text-style :fixed :bold nil))
+                    (with-drawing-options (t :text-style (make-text-style :fix :bold nil))
                       (with-output-as-presentation (t (dict:database definition) 'dict-database-info)
                         (format t "~&~%~A - ~A~%~%" (dict:database definition) (dict:name definition))))
                     ;; Turn the list of lines in the definition into one big string.
-                    (let ((text (make-array '(0) :element-type 'base-char :fill-pointer 0 :adjustable t)))
-                      (with-output-to-string (s text)
-                        (loop for line in (dict:definition definition) do (format s "~A~%" line)))
+                    (let ((text (with-output-to-string (s)
+                                  (loop for line in (dict:definition definition) do (format s "~A~%" line)))))
                       ;; Turn multiple highlights into single highligts.
                       (let ((text (regex-replace-all "{{+" (regex-replace-all "}}+" text "}") "{")))
                         ;; Output the definition while making linked words "clickable".
