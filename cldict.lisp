@@ -175,37 +175,80 @@ type will be used when displaying the description portion of the output."
     (when (dict:connectedp dict)
       (dict:disconnect dict))))
 
+(defclass dictionary-byline-view (view)
+  ())
+
+(defparameter +dict-byline-view+ (make-instance 'dictionary-byline-view))
+
+(defclass dictionary-word-view (view)
+  ())
+
+(defparameter +dict-word-view+ (make-instance 'dictionary-word-view))
+
+(defclass dictionary-entry-view (view)
+  ())
+
+(defparameter +dict-entry-view+ (make-instance 'dictionary-entry-view))
+
+(define-presentation-method present
+    (definition (type dict::dict-word-definition) stream (view dictionary-byline-view) &key)
+  (declare (ignorable type))
+  (with-drawing-options (stream :text-style (make-text-style :fix :roman :smaller)
+                                :ink +grey60+)
+    (with-output-as-presentation (stream (dict:database definition) 'dict-database-info)
+      (format stream "~&~%~A - ~A~%" (dict:database definition) (dict:name definition)))))
+
+(define-presentation-method present
+    (definition (type dict::dict-word-definition) stream (view dictionary-word-view) &key)
+  (declare (ignorable type))
+  (with-drawing-options (stream :text-style (make-text-style :serif :bold :larger))
+    (format stream "~&~%~A~%~%" (string-capitalize (dict:word definition)))))
+
+(define-presentation-method present
+    (definition (type dict::dict-word-definition) stream (view dictionary-entry-view) &key)
+  (declare (ignorable type))
+  (present definition (presentation-type-of definition)
+           :view +dict-word-view+)
+
+  ;; Turn the list of lines in the definition into one big string.
+  (let ((text (with-output-to-string (s)
+                (loop for line in (dict:definition definition) do (format s "~A~%" line)))))
+    ;; Turn multiple highlights into single highligts.
+    (let ((text (regex-replace-all "{{+" (regex-replace-all "}}+" text "}") "{")))
+      ;;  (break)
+      ;; Output the definition while making linked words "clickable".
+      (loop for start              = 0 then (1+ end-of-highlight)
+            for start-of-highlight = (position #\{ text) then (position #\{ text :start (1+ start-of-highlight))
+            for end-of-highlight   = (position #\} text) then (position #\} text :start (1+ end-of-highlight))
+            while start-of-highlight do
+              (progn
+                (format t "~A" (subseq text start start-of-highlight))
+                (with-output-as-presentation (t (regex-replace-all "\\n\\s*" (subseq text (1+ start-of-highlight) end-of-highlight) " ") 'dict-word-definition)
+                  (with-drawing-options (t :ink +blue+)
+                    (format t "~A" (subseq text (1+ start-of-highlight) end-of-highlight)))))
+            finally (format t (subseq text start)))))
+
+  ;; Show the title of the database that the definition came from.
+  (present definition (presentation-type-of definition)
+           :view +dict-byline-view+))
+
 (define-cldict-command (com-define :name "Define")
-  ((word 'dict-word-definition :gesture :select :prompt "word")
-   &key
-   (database 'string :default dict:+all-db+ :prompt "database"))
+    ((word 'dict-word-definition :gesture :select :prompt "word")
+     &key
+     (database 'string :default dict:+all-db+ :prompt "database"))
+  (declare (optimize (debug 3)))
   (with-error-trap
-   (let ((defs (dict:define (dict *application-frame*) word :database database)))
-     (if defs
-         (loop for definition in defs
-               do (progn
-                    ;; Show the title of the database that the definition came from.
-                    (with-drawing-options (t :text-style (make-text-style :fix :bold nil))
-                      (with-output-as-presentation (t (dict:database definition) 'dict-database-info)
-                        (format t "~&~%~A - ~A~%~%" (dict:database definition) (dict:name definition))))
-                    ;; Turn the list of lines in the definition into one big string.
-                    (let ((text (with-output-to-string (s)
-                                  (loop for line in (dict:definition definition) do (format s "~A~%" line)))))
-                      ;; Turn multiple highlights into single highligts.
-                      (let ((text (regex-replace-all "{{+" (regex-replace-all "}}+" text "}") "{")))
-                        ;; Output the definition while making linked words "clickable".
-                        (loop for start              = 0 then (1+ end-of-highlight)
-                              for start-of-highlight = (position #\{ text) then (position #\{ text :start (1+ start-of-highlight))
-                              for end-of-highlight   = (position #\} text) then (position #\} text :start (1+ end-of-highlight))
-                              while start-of-highlight do
-                              (progn
-                                (format t "~A" (subseq text start start-of-highlight))
-                                (with-output-as-presentation (t (regex-replace-all "\\n\\s*" (subseq text (1+ start-of-highlight) end-of-highlight) " ") 'dict-word-definition)
-                                  (with-drawing-options (t :ink +blue+)
-                                    (format t "~A" (subseq text (1+ start-of-highlight) end-of-highlight)))))
-                              finally (format t (subseq text start)))))))
-     (with-feedback-face
-      (format t "~&No definitions found for \"~A\"~%" word))))))
+    (let ((defs (dict:define (dict *application-frame*) word :database database)))
+      (if defs
+          (surrounding-output-with-border (t :shape :rectangle
+                                             :shadow +grey80+
+                                             :background +white+)
+            (with-drawing-options (t :max-width 400)
+              (loop for definition in defs
+                    do (present definition (presentation-type-of definition)
+                                :view +dict-entry-view+))))
+          (with-feedback-face
+            (format t "~&No definitions found for \"~A\"~%" word))))))
 
 (define-cldict-command (com-match :name "Match")
   ((word 'string :prompt "word")
